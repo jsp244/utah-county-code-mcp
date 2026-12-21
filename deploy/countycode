@@ -1,0 +1,7 @@
+#!/bin/sh
+# Run a loader command (load.py) as the countycode user with the settings in /etc/countycode.env.
+#   countycode update | init | embed | reembed | words | stats
+set -a; . /etc/countycode.env; set +a
+cd /var/lib/countycode || exit 1
+if [ "$(id -un)" = countycode ]; then exec /opt/countycode/venv/bin/python /opt/countycode/load.py "$@"; fi
+exec runuser -u countycode -- /opt/countycode/venv/bin/python /opt/countycode/load.py "$@"

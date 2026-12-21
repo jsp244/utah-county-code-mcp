@@ -1,0 +1,12 @@
+[Unit]
+Description=Copy changed Utah county codes
+After=postgresql.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=countycode
+EnvironmentFile=/etc/countycode.env
+WorkingDirectory=/var/lib/countycode
+ExecStart=/opt/countycode/venv/bin/python /opt/countycode/load.py update
+TimeoutStartSec=6h

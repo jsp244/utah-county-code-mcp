@@ -1,0 +1,19 @@
+[Unit]
+Description=Utah county codes MCP server (read-only)
+After=postgresql.service network-online.target
+Wants=network-online.target
+
+[Service]
+User=countycode_ro
+EnvironmentFile=/etc/countycode.env
+WorkingDirectory=/opt/countycode
+ExecStart=/opt/countycode/venv/bin/python /opt/countycode/server.py
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+seed/
+*.env
+!countycode.env.example

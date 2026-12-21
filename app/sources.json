@@ -1,0 +1,235 @@
+{
+  "note": "Where each Utah county publishes its code. kind mco = CivicPlus Municipal Code Online (read through its JSON endpoints); pdf/docx = files on the county's own website. Checked December 2026.",
+  "codes": [
+    {
+      "id": "wasatch-code",
+      "county": "Wasatch",
+      "name": "Wasatch County Code",
+      "short": "WCC",
+      "kind": "mco",
+      "site": "wasatch",
+      "book": "ordinances"
+    },
+    {
+      "id": "cache-code",
+      "county": "Cache",
+      "name": "Cache County Code",
+      "short": "CCC",
+      "kind": "mco",
+      "site": "cachecounty",
+      "book": "ordinances"
+    },
+    {
+      "id": "utah-county-code",
+      "county": "Utah",
+      "name": "Utah County Code",
+      "short": "UCC",
+      "kind": "mco",
+      "site": "utahcounty",
+      "book": "ordinances"
+    },
+    {
+      "id": "utah-county-land-use",
+      "county": "Utah",
+      "name": "Utah County Land Use Ordinance",
+      "short": "LUO",
+      "kind": "mco",
+      "site": "utahcounty",
+      "book": "landordinances"
+    },
+    {
+      "id": "weber-code",
+      "county": "Weber",
+      "name": "Weber County Code",
+      "short": "",
+      "kind": "mco",
+      "site": "weber",
+      "book": "ordinances"
+    },
+    {
+      "id": "emery-zoning",
+      "county": "Emery",
+      "name": "Emery County Zoning Ordinance",
+      "kind": "pdf",
+      "page": "https://emery.utah.gov/home/department-directory/bz/",
+      "index": {
+        "url": "https://emery.utah.gov/home/department-directory/bz/",
+        "match": "/\\d{4}-Zoning-Ordinance\\.pdf$"
+      }
+    },
+    {
+      "id": "emery-ordinances",
+      "county": "Emery",
+      "name": "Emery County ordinances (separate files)",
+      "kind": "pdf",
+      "page": "https://emery.utah.gov/home/department-directory/bz/",
+      "split": "whole",
+      "index": {
+        "url": "https://emery.utah.gov/home/department-directory/bz/",
+        "match": "Solar-Ordinance[^/]*\\.pdf$"
+      }
+    },
+    {
+      "id": "piute-zoning",
+      "county": "Piute",
+      "name": "Piute County Zoning Ordinance",
+      "kind": "pdf",
+      "page": "https://piute.gov/your-government/county-departments/planning-and-zoning/",
+      "index": {
+        "url": "https://piute.gov/your-government/county-departments/planning-and-zoning/",
+        "match": "Piute-County-Zoning-Ordinance\\.pdf$"
+      }
+    },
+    {
+      "id": "piute-subdivision",
+      "county": "Piute",
+      "name": "Piute County Subdivision Ordinance",
+      "kind": "pdf",
+      "page": "https://piute.gov/your-government/county-departments/planning-and-zoning/",
+      "index": {
+        "url": "https://piute.gov/your-government/county-departments/planning-and-zoning/",
+        "match": "/Subdivision-Ordinance\\.pdf$"
+      }
+    },
+    {
+      "id": "piute-ordinances",
+      "county": "Piute",
+      "name": "Piute County ordinances (separate files)",
+      "kind": "pdf",
+      "page": "https://piute.gov/your-government/county-departments/planning-and-zoning/",
+      "split": "whole",
+      "index": {
+        "url": "https://piute.gov/your-government/county-departments/planning-and-zoning/",
+        "match": "(Sign-Ordinance|MHRV-Ordinance|Short-Term-Rentals-Ordinance)[^/]*\\.pdf$"
+      }
+    },
+    {
+      "id": "rich-development-code",
+      "county": "Rich",
+      "name": "Rich County Development Code",
+      "kind": "pdf",
+      "page": "https://www.richcounty.gov/code/",
+      "index": {
+        "url": "https://www.richcounty.gov/code/",
+        "match": "^https://.*developmentcode-\\d{4}\\.pdf$"
+      },
+      "chapter": "^\\s*CHAPTER\\s+(?P<num>\\d+)\\s*[.:]?\\s*(?P<title>[^a-z]*?)\\.?\\s*$",
+      "heading": "^\\s*SECTION\\s+(?P<num>\\d+[A-Za-z]?)\\.\\s*(?P<title>[A-Z0-9][A-Z0-9 ,;'\\u2019&/()\\-]*?)\\.(?:\\s+(?P<rest>.*))?$",
+      "cite": "{chapter}-{num}"
+    },
+    {
+      "id": "rich-ordinances",
+      "county": "Rich",
+      "name": "Rich County ordinances (separate files)",
+      "kind": "pdf",
+      "page": "https://www.richcounty.gov/code/",
+      "split": "whole",
+      "index": {
+        "url": "https://www.richcounty.gov/code/",
+        "match": "/wp-content/uploads/20\\d\\d-[^/]+\\.pdf$"
+      }
+    },
+    {
+      "id": "sanpete-land-use",
+      "county": "Sanpete",
+      "name": "Sanpete County Land Use Ordinance",
+      "kind": "pdf",
+      "page": "https://www.sanpetecountyutah.gov/174/Planning-Zoning",
+      "files": [
+        {
+          "url": "https://ut-sanpetecounty.civicplus.com/DocumentCenter/View/362/Land-Use-Ordinance-PDF",
+          "title": "Land Use Ordinance"
+        }
+      ]
+    },
+    {
+      "id": "sanpete-subdivision",
+      "county": "Sanpete",
+      "name": "Sanpete County Subdivision Ordinance",
+      "kind": "pdf",
+      "page": "https://www.sanpetecountyutah.gov/174/Planning-Zoning",
+      "files": [
+        {
+          "url": "https://ut-sanpetecounty.civicplus.com/DocumentCenter/View/363",
+          "title": "Subdivision Ordinance"
+        }
+      ]
+    },
+    {
+      "id": "sanpete-code-enforcement",
+      "county": "Sanpete",
+      "name": "Sanpete County Administrative Code Enforcement",
+      "kind": "pdf",
+      "page": "https://www.sanpetecountyutah.gov/174/Planning-Zoning",
+      "files": [
+        {
+          "url": "https://ut-sanpetecounty.civicplus.com/DocumentCenter/View/357/Administrative-Code-Enforcement-PDF",
+          "title": "Administrative Code Enforcement"
+        }
+      ]
+    },
+    {
+      "id": "wayne-zoning",
+      "county": "Wayne",
+      "name": "Wayne County Zoning Ordinance",
+      "kind": "pdf",
+      "page": "https://waynecountyutah.gov/pages/planning-and-zoning",
+      "index": {
+        "url": "https://waynecountyutah.gov/pages/planning-and-zoning",
+        "match": "zoning-ordinance-final[^/]*\\.pdf$",
+        "exclude": "20111\\.pdf$"
+      },
+      "heading": "^\\s*(?:SECTION|Section)\\s+(?P<num>\\d{3,4})\\s*[\\u2014\\u2013-]+\\s*(?P<title>.*?)[:.]?\\s*$",
+      "chapter": "^\\s*(?:CHAPTER|Chapter)\\s+(?P<num>\\d+)\\s*(?P<title>)$"
+    },
+    {
+      "id": "wayne-subdivision",
+      "county": "Wayne",
+      "name": "Wayne County Subdivision Ordinance",
+      "kind": "pdf",
+      "page": "https://waynecountyutah.gov/pages/planning-and-zoning",
+      "index": {
+        "url": "https://waynecountyutah.gov/pages/planning-and-zoning",
+        "match": "subdivision-ordinance-final[^/]*\\.pdf$",
+        "exclude": "20111\\.pdf$"
+      },
+      "heading": "^\\s*(?:SECTION|Section)\\s+(?P<num>\\d{3,4})\\s*[\\u2014\\u2013-]+\\s*(?P<title>.*?)[:.]?\\s*$",
+      "chapter": "^\\s*(?:CHAPTER|Chapter)\\s+(?P<num>\\d+)\\s*(?P<title>)$"
+    },
+    {
+      "id": "wayne-administrative-manual",
+      "county": "Wayne",
+      "name": "Wayne County Land Use Administrative Manual",
+      "kind": "pdf",
+      "page": "https://waynecountyutah.gov/pages/planning-and-zoning",
+      "index": {
+        "url": "https://waynecountyutah.gov/pages/planning-and-zoning",
+        "match": "administrative-manual[^/]*\\.pdf$"
+      },
+      "heading": "^\\s*(?:SECTION|Section)\\s+(?P<num>\\d{3,4})\\s*[\\u2014\\u2013-]+\\s*(?P<title>.*?)[:.]?\\s*$",
+      "chapter": "^\\s*(?:CHAPTER|Chapter)\\s+(?P<num>\\d+)\\s*(?P<title>)$"
+    }
+  ],
+  "not_included": {
+    "Beaver": "American Legal Publishing (codelibrary.amlegal.com), which blocks automated access",
+    "Box Elder": "CivicLinq (hosting.civiclinq.com), which can only be read in a web browser",
+    "Carbon": "no complete code found online (only single ordinances and code sections)",
+    "Daggett": "American Legal Publishing (codelibrary.amlegal.com), which blocks automated access",
+    "Davis": "Municode (library.municode.com), which blocks automated access",
+    "Duchesne": "American Legal Publishing (codelibrary.amlegal.com), which blocks automated access",
+    "Garfield": "American Legal Publishing (codelibrary.amlegal.com), which blocks automated access",
+    "Grand": "General Code (codepublishing.com and ecode360.com), which block automated access",
+    "Iron": "Municode (library.municode.com), which blocks automated access",
+    "Juab": "no code found online",
+    "Kane": "American Legal Publishing (codelibrary.amlegal.com), which blocks automated access",
+    "Millard": "American Legal Publishing (codelibrary.amlegal.com), which blocks automated access",
+    "Morgan": "American Legal Publishing (codelibrary.amlegal.com), which blocks automated access",
+    "Salt Lake": "Municode (library.municode.com), which blocks automated access",
+    "San Juan": "American Legal Publishing (codelibrary.amlegal.com), which blocks automated access",
+    "Sevier": "American Legal Publishing (codelibrary.amlegal.com), which blocks automated access",
+    "Summit": "Municode (library.municode.com), which blocks automated access",
+    "Tooele": "its website (tooeleco.org) was not working when this list was made",
+    "Uintah": "Municode (library.municode.com), which blocks automated access",
+    "Washington": "American Legal Publishing (codelibrary.amlegal.com), which blocks automated access"
+  }
+}

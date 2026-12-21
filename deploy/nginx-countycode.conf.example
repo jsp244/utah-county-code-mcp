@@ -1,0 +1,9 @@
+# Optional: put the server behind nginx (e.g. to add TLS). Keep COUNTYCODE_HOST=127.0.0.1 and list your name in
+# COUNTYCODE_ALLOWED_HOSTS. Do not expose this to the internet without authentication in front of it.
+server {
+    listen 80;
+    server_name countycode.example;
+
+    location = /mcp    { proxy_pass http://127.0.0.1:8096; include /etc/nginx/proxy_params; proxy_buffering off; proxy_read_timeout 120s; }
+    location = /health { proxy_pass http://127.0.0.1:8096; include /etc/nginx/proxy_params; }
+}
