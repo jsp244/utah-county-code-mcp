@@ -2,7 +2,8 @@
 
   load.py init                 create the tables (safe to run again)
   load.py update               fetch every code, store the differences, embed new text
-                               (--codes wasatch-code,cache-code limits it; --seed DIR reads saved files instead)
+                               (--codes wasatch-code,cache-code limits it; --seed DIR reads saved files instead;
+                               --reparse reads unchanged codes again after a parser change, recording no changes)
   load.py embed                embed whatever has no embedding yet
   load.py reembed              start over with the model in COUNTYCODE_EMBED_MODEL (after changing models)
   load.py words                recount the words for keyword search
@@ -118,7 +119,7 @@ COLS = ("code county cite node_id kind depth parent path path_text catchline hea
         "has_text sort_pos hash url page").split()
 
 
-def store(cur, code, recs, first):
+def store(cur, code, recs, first, reparse=False):
     """Write the differences between the database and a freshly read code. Returns the change list."""
     cur.execute("SELECT id, cite, hash, catchline, body, sort_pos, path_text, heading FROM section WHERE code=%s AND is_current", (code["id"],))
     old, by_cite = collections.defaultdict(list), collections.defaultdict(list)
@@ -153,10 +154,13 @@ def store(cur, code, recs, first):
     gone = [r for rows in old.values() for r in rows]
     for r in gone:
         touched.add(r[1])
+        if reparse:  # the same source read again by a changed parser: the old reading is not a version of the law
+            cur.execute("DELETE FROM section WHERE id=%s", (r[0],))
+            continue
         cur.execute("UPDATE section SET is_current=false, removed_at=now() WHERE id=%s", (r[0],))
         cur.execute("DELETE FROM chunk WHERE section_id=%s", (r[0],))
     changes = []
-    if not first:
+    if not first and not reparse:
         for c in sorted(touched):
             was, now = by_cite.get(c, []), now_cites.get(c, [])
             if not was:
@@ -181,7 +185,7 @@ def code_url(code):
     return code.get("page") or code["files"][0]["url"]
 
 
-def update(conn, seed=None, only=None):
+def update(conn, seed=None, only=None, reparse=False):
     cur = conn.cursor()
     codes = [c for c in sources()["codes"] if not only or c["id"] in only]
     cur.execute("SELECT id, sha256 FROM code")
@@ -190,7 +194,7 @@ def update(conn, seed=None, only=None):
     for code in codes:
         try:
             sha, make, lm = read_code(code, seed)
-            if sha == known.get(code["id"]):
+            if sha == known.get(code["id"]) and not reparse:
                 cur.execute("UPDATE code SET checked_at=now() WHERE id=%s", (code["id"],))
                 conn.commit()
                 log(f"{code['id']}: unchanged")
@@ -198,7 +202,7 @@ def update(conn, seed=None, only=None):
             recs = make()
             if len([r for r in recs if r["has_text"]]) < (1 if code.get("split") == "whole" else 5):
                 raise RuntimeError(f"only {len(recs)} sections read: the source looks broken, keeping what is stored")
-            got = store(cur, code, recs, first=code["id"] not in known)
+            got = store(cur, code, recs, first=code["id"] not in known, reparse=reparse)
             cur.execute("INSERT INTO code (id, county, name, kind, url, last_modified, sha256, sections, checked_at, loaded_at) "
                         "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,now(),now()) ON CONFLICT (id) DO UPDATE SET county=excluded.county, name=excluded.name, "
                         "kind=excluded.kind, url=excluded.url, last_modified=excluded.last_modified, sha256=excluded.sha256, "
@@ -304,6 +308,8 @@ def main():
     ap.add_argument("--codes", help="update: only these codes (ids from sources.json), e.g. wasatch-code,cache-code")
     ap.add_argument("--seed", help="update: read saved downloads from this folder instead of fetching")
     ap.add_argument("--no-notify", "--no-push", action="store_true")
+    ap.add_argument("--reparse", action="store_true", help="update: read every code again even if unchanged (after a parser or "
+                    "sources.json change); replaces the stored reading without recording changes")
     a = ap.parse_args()
     conn = psycopg.connect(DSN)
     if a.cmd == "init":
@@ -312,7 +318,7 @@ def main():
         conn.commit()
     elif a.cmd == "update":
         only = {t.strip() for t in a.codes.split(",")} if a.codes else None
-        changes, failed = update(conn, a.seed, only)
+        changes, failed = update(conn, a.seed, only, a.reparse)
         for what, fn in (("embeddings", embed_missing), ("word counts", count_words)):
             try:
                 fn(conn)

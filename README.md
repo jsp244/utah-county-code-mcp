@@ -21,13 +21,13 @@ Utah Code can be followed there.
 | Piute | Zoning Ordinance; Subdivision Ordinance; separate ordinances | PDF files on the county website |
 | Rich | Development Code; separate ordinances | PDF files on the county website |
 | Sanpete | Land Use Ordinance; Subdivision Ordinance; Administrative Code Enforcement | PDF files on the county website |
+| Tooele | Tooele County Code; Land Use Ordinance (one file per chapter) | PDF files on the county website |
 | Wayne | Zoning Ordinance; Subdivision Ordinance; Land Use Administrative Manual | PDF files on the county website |
 
-Not included: the other 20 counties. Most publish through Municode (Davis, Iron, Salt Lake, Summit, Uintah),
+Not included: the other 19 counties. Most publish through Municode (Davis, Iron, Salt Lake, Summit, Uintah),
 American Legal Publishing (Beaver, Daggett, Duchesne, Garfield, Kane, Millard, Morgan, San Juan, Sevier, Washington)
 or General Code (Grand), whose sites turn away automated readers; this project does not try to get around that.
-Box Elder's code host works only in a browser, Carbon and Juab have no complete code online, and Tooele's website was
-down when this list was made. The reason for each is in [app/sources.json](app/sources.json) and the `list_counties` tool.
+Box Elder's code host works only in a browser, and Carbon and Juab have no complete code online. The reason for each is in [app/sources.json](app/sources.json) and the `list_counties` tool.
 City codes are not included.
 
 Codes from Municipal Code Online come with exact text, list numbering and each section's adoption and amendment
@@ -144,16 +144,20 @@ Add an entry to [app/sources.json](app/sources.json):
   patterns if the default does not find the section headings (`python3 app/docs.py ID file.pdf` shows what it finds),
   and `split: "whole"` for short single ordinances.
 
+After changing a pattern, `countycode update --reparse --codes ID` reads that code again even though the county's file
+has not changed, replacing the stored reading without recording it as a change to the law.
+
 ## Search quality
 
-[tests/rank_eval.py](tests/rank_eval.py) asks 32 plain-English questions with known answers, each of one county.
+[tests/rank_eval.py](tests/rank_eval.py) asks 35 plain-English questions with known answers, each of one county.
 December 2026:
 
-| Right section ranked (of 32) | 1st | top 3 | top 5 | top 10 |
+| Right section ranked (of 35) | 1st | top 3 | top 5 | top 10 |
 |---|---|---|---|---|
-| EmbeddingGemma 2, tuned weights | 27 | 30 | 31 | 31 |
-| nomic-embed-text | 22 | 29 | 31 | 31 |
-| keywords only (no embedding service) | 14 | 23 | 30 | 32 |
+| EmbeddingGemma 2, tuned weights | 29 | 33 | 34 | 34 |
+| keywords only (no embedding service) | 16 | 25 | 32 | 35 |
+
+On the first 32 questions, `nomic-embed-text` put the right section first for 22 (EmbeddingGemma 2: 27).
 
 Weights are at the top of [app/server.py](app/server.py) (`RRF, W_MEANING, W_ALL, W_ANY`, and the keyword-only pair
 used when the embedding service does not answer); `--grid` tries others and `--keywords` scores keyword search alone.

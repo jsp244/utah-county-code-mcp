@@ -85,12 +85,35 @@ def clean(pages):
     many = max(3, int(0.3 * len(pages)))
     out = []
     for p, t in pages:
-        for x in t.split("\n"):
+        rows = t.split("\n")
+        last = max((k for k, x in enumerate(rows) if squeeze(x)), default=-1)
+        for k, x in enumerate(rows):
             s = squeeze(x)
             if s and (PAGENO.match(s) or (seen[re.sub(r"\d+", "#", s)] >= many and len(s) < 120 and re.search(r"[A-Za-z]{3}", s))):
                 continue
+            # A page number in chapter-page form ("2-14") as the last line of page 14.
+            if k == last and re.fullmatch(r"\d+[A-Z]?\s?-\s?" + str(p), s):
+                continue
             out.append((p, x.rstrip()))
     return out
+
+
+def in_chapter(num, chapter):
+    """Does section 2-4-1 belong to chapter 2-4 (or 1-3-1 to chapter I)? A chapter heading the reader missed must
+    not lend its name to the sections of the next one."""
+    if re.fullmatch(r"[IVXLC]+", chapter):
+        v = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100}
+        chapter = str(sum(-v[a] if v.get(b, 0) > v[a] else v[a] for a, b in zip(chapter, chapter[1:] + " ")))
+    return num.startswith((chapter + "-", chapter + "."))
+
+
+def split_title(t):
+    """'Notice of Issued Permit. Upon the approval ...' -> ('Notice of Issued Permit', 'Upon the approval ...');
+    a title with nothing after it -> (title, None)."""
+    m = re.match(r"^(.{3,70}?)\.\s+(\S.{10,})$", t)
+    if not m or re.search(r"\b(?:[A-Z]|No|Nos|Sec|St|Ave|Co|Inc|Ord|U\.S)$", m.group(1)):  # an abbreviation, not the end
+        return t, None
+    return m.group(1), m.group(2)
 
 
 def reflow(lines):
@@ -144,12 +167,12 @@ def records(code, files):
                 continue
             m = chap.match(s)
             if m:
-                marks.append((i, "chapter", m.group("num"), squeeze(m.group("title")), p, i + 1))
+                marks.append((i, "chapter", m.group("num"), squeeze(m.groupdict().get("title") or ""), p, i + 1))
                 chapter = m.group("num")
                 continue
             m = head.match(s)
             if m:
-                num = m.group("num").rstrip(".")
+                num = re.sub(r"\s+", "", m.group("num")).rstrip(".")
                 if code.get("cite"):
                     num = code["cite"].format(chapter=chapter or "0", num=num)
                 t = squeeze(m.groupdict().get("title") or "")
@@ -158,9 +181,9 @@ def records(code, files):
                     lines[i] = (p, rest)
                     marks.append((i, "section", num, t, p, i))
                 else:
-                    if len(t) > 80 and re.match(r"^(.{3,70}?)\.\s", t):  # "General. Off-street parking shall ..."
-                        first = re.match(r"^(.{3,70}?)\.\s", t).group(1)
-                        lines[i] = (p, t[len(first) + 1:].strip())
+                    first, after = split_title(t)
+                    if after:  # "General. Off-street parking shall ...": the title, then the text
+                        lines[i] = (p, after)
                         marks.append((i, "section", num, first, p, i))
                     else:
                         marks.append((i, "section", num, t, p, i + 1))
@@ -181,15 +204,30 @@ def records(code, files):
             if key not in best or size[k] > size[best[key]]:
                 best[key] = k
         keep = [marks[k] for k in sorted(best.values())]
-        if len([m for m in keep if m[1] == "section"]) < 3:  # no usable headings: one record per page
+        # No usable headings: one record per page. (A single file needs three headings to be trusted; one file of
+        # several, such as one chapter, may hold only one or two sections.)
+        if len([m for m in keep if m[1] == "section"]) < (1 if len(files) > 1 else 3):
             for p, t in pages:
                 body = reflow([x for q, x in lines if q == p])
                 if body:
-                    add(make(code, f"p. {p}", f"{title}, page {p}", "section", [["", "", title]], body, url, p, ocr, None))
+                    add(make(code, f"p. {p}" if len(files) == 1 else f"{title}, p. {p}", f"{title}, page {p}", "section",
+                             [["", "", title]], body, url, p, ocr, None))
             continue
         front = reflow([x for q, x in lines[:keep[0][0]] if q not in toc and not LEADER.search(squeeze(x))])
         if front:
             add(make(code, f"{title} (front matter)" if len(files) > 1 else "Front matter", "Front matter", "section", [], front, url, 1, ocr, None))
+        # A chapter's citation is the number its sections carry: "Chapter 4" of Title 2 holds 2-4-1, so it is 2-4.
+        chap_cite = {}
+        for k, mk in enumerate(keep):
+            if mk[1] != "chapter":
+                continue
+            nxt = next((m for m in keep[k + 1:] if m[1] in ("section", "chapter")), None)
+            cite = mk[2]
+            if nxt and nxt[1] == "section":
+                pres = [nxt[2][:j] for j, ch in enumerate(nxt[2]) if ch in ".-" and j]
+                fits = [x for x in pres if x == mk[2] or x.endswith(("-" + mk[2], "." + mk[2]))]
+                cite = fits[-1] if fits else cite  # the longest: 1-1 (Title 1, Chapter 1), not 1
+            chap_cite[k] = cite
         cur_ch = None
         for k, (i, kind, num, t, p, start) in enumerate(keep):
             end = keep[k + 1][0] if k + 1 < len(keep) else len(lines)
@@ -198,13 +236,17 @@ def records(code, files):
                 while body_lines and not squeeze(body_lines[0]):
                     body_lines.pop(0)
                 if body_lines and len(squeeze(body_lines[0])) < 120:
-                    t = squeeze(body_lines.pop(0)).rstrip(".:")
+                    t, after = split_title(squeeze(body_lines.pop(0)))
+                    if after:
+                        body_lines.insert(0, after)
+                    t = t.rstrip(".:")
             body = reflow(body_lines)
             if kind == "chapter":
-                cur_ch = [["chapter", num, t]]
-                add(make(code, f"Chapter {num}", t, "chapter", [], body, url, p, ocr, None))
+                cur_ch = [["chapter", chap_cite[k], t]]
+                add(make(code, f"Chapter {chap_cite[k]}", t, "chapter", [], body, url, p, ocr, None))
             else:
-                add(make(code, num, t, "section", cur_ch or [], body, url, p, ocr, f"Chapter {cur_ch[0][1]}" if cur_ch else None))
+                ch = cur_ch if cur_ch and (code.get("cite") or in_chapter(num, cur_ch[0][1])) else None
+                add(make(code, num, t, "section", ch or [], body, url, p, ocr, f"Chapter {ch[0][1]}" if ch else None))
     # Citations: numbers of this code, and the Utah Code, written in the text.
     known = {r["cite"] for r in out if r["cite"][:1].isdigit()}
     num = re.compile(r"(?<![\w.\-])(\d+[A-Za-z]?(?:[.\-]\d+[A-Za-z]?){1,3})(?![\w])")

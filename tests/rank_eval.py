@@ -45,7 +45,10 @@ QA = [("do I need a license to rent out my house for a few nights at a time", "W
       ("building on an old lot that is smaller than the zone now allows", "Sanpete", "sanpete-land-use", "14.60.050"),
       ("what findings are needed to grant a variance", "Wayne", "wayne-zoning", "1004"),
       ("running a business out of my home", "Rich", "rich-development-code", "6-16"),
-      ("appealing a decision on a rezoning petition", "Emery", "emery-zoning", "5-7-4")]
+      ("appealing a decision on a rezoning petition", "Emery", "emery-zoning", "5-7-4"),
+      ("can fireworks be banned when fire danger is high", "Tooele", "tooele-code", "6-22-8"),
+      ("do dogs have to be licensed", "Tooele", "tooele-code", "8-3-1"),
+      ("permit needed to open a gravel pit", "Tooele", "tooele-land-use", "30-3")]
 
 ap = argparse.ArgumentParser()
 ap.add_argument("-v", action="store_true", help="show each question's answer section")
