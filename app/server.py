@@ -174,7 +174,10 @@ def scope(county, code, title):
     return sql, args
 
 
-RRF, W_MEANING, W_ALL, W_ANY = 20, 1.0, 0.5, 0.15
+# Weights chosen with tests/rank_eval.py (EmbeddingGemma 2). The *_ALONE pair replaces W_ALL and W_ANY when no
+# embedding service answers, so keyword search carries the load.
+RRF, W_MEANING, W_ALL, W_ANY = 20, 1.0, 0.0, 0.3
+W_ALL_ALONE, W_ANY_ALONE = 0.5, 0.7
 VEC = "embedding"
 ALL_WORDS = """SELECT s.id FROM section s, websearch_to_tsquery('english', %s) q WHERE s.is_current AND s.has_text AND s.tsv @@ q{cond}
                ORDER BY ts_rank_cd(s.tsv, q, 1) DESC LIMIT 60"""
@@ -263,6 +266,7 @@ def search_county_code(
             cur.execute("SELECT s.id FROM section s WHERE s.is_current AND lower(s.cite)=lower(%s) AND s.code = ANY(%s)", (num, ids))
             for r in cur.fetchall():
                 score[r["id"]] = 10.0
+        have_vec = False
         try:
             vec = embed_query(cur, query)
             cur.execute("SET LOCAL hnsw.ef_search = 200")
@@ -275,11 +279,14 @@ def search_county_code(
                     best[r["section_id"]] = r
                     rank += 1
                     score[r["section_id"]] = score.get(r["section_id"], 0) + W_MEANING / (RRF + rank)
+            have_vec = rank > 0
         except Exception as e:
             conn.rollback()
             if embedder.enabled():
                 notes.append(f"(Meaning-based search is unavailable right now, keyword results only: {type(e).__name__})")
-        for weight, sql, a in ((W_ALL, ALL_WORDS, [query] + args), (W_ANY, ANY_WORD, [query] + args)):
+        for weight, sql, a in ((W_ALL if have_vec else W_ALL_ALONE, ALL_WORDS, [query] + args), (W_ANY if have_vec else W_ANY_ALONE, ANY_WORD, [query] + args)):
+            if not weight:
+                continue
             cur.execute(sql.format(cond=cond), a)
             for i, r in enumerate(cur.fetchall(), 1):
                 score[r["id"]] = score.get(r["id"], 0) + weight / (RRF + i)

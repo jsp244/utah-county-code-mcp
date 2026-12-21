@@ -147,13 +147,16 @@ Add an entry to [app/sources.json](app/sources.json):
 ## Search quality
 
 [tests/rank_eval.py](tests/rank_eval.py) asks 32 plain-English questions with known answers, each of one county.
-With `nomic-embed-text` (December 2026):
+December 2026:
 
-| Right section ranked | 1st | top 3 | top 5 | top 10 |
+| Right section ranked (of 32) | 1st | top 3 | top 5 | top 10 |
 |---|---|---|---|---|
-| 32 questions, 9 counties | 22 | 29 | 31 | 31 |
+| EmbeddingGemma 2, tuned weights | 27 | 30 | 31 | 31 |
+| nomic-embed-text | 22 | 29 | 31 | 31 |
+| keywords only (no embedding service) | 14 | 23 | 30 | 32 |
 
-Weights are at the top of [app/server.py](app/server.py) (`RRF, W_MEANING, W_ALL, W_ANY`); `--grid` tries others.
+Weights are at the top of [app/server.py](app/server.py) (`RRF, W_MEANING, W_ALL, W_ANY`, and the keyword-only pair
+used when the embedding service does not answer); `--grid` tries others and `--keywords` scores keyword search alone.
 
 ## Tests
 

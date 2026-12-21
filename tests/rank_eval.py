@@ -50,8 +50,11 @@ QA = [("do I need a license to rent out my house for a few nights at a time", "W
 ap = argparse.ArgumentParser()
 ap.add_argument("-v", action="store_true", help="show each question's answer section")
 ap.add_argument("--grid", action="store_true", help="try a range of ranking weights")
+ap.add_argument("--keywords", action="store_true", help="score keyword search alone, as when the embedding service is down")
 a = ap.parse_args()
 
+if a.keywords:
+    S.embedder.URL = ""
 S.pool.open()
 with S.pool.connection() as c, c.cursor() as cur:
     for q, county, code, ans in QA:
@@ -80,8 +83,8 @@ def show(r):
 
 if a.grid:
     res = []
-    for rrf, w_all, w_any in itertools.product((5, 10, 20, 60), (0, .15, .3, .5), (0, .15, .3)):
-        S.RRF, S.W_ALL, S.W_ANY = rrf, w_all, w_any
+    for rrf, w_all, w_any in itertools.product((5, 10, 20, 60), (0, .15, .3, .5), (0, .15, .3) + ((.5, .7, 1.0) if a.keywords else ())):
+        S.RRF, S.W_ALL, S.W_ANY, S.W_ALL_ALONE, S.W_ANY_ALONE = rrf, w_all, w_any, w_all, w_any
         r = run()
         res.append((round(sum(1 / x for x in r) / len(r), 3), rrf, w_all, w_any, show(r)))
     for x in sorted(res, reverse=True)[:12]:
