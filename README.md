@@ -91,8 +91,8 @@ sudo countycode update --codes wasatch-code   # optional: one county first, abou
 sudo countycode update                         # everything
 ```
 
-The full load makes about 120 requests, two seconds apart, reads about 20 PDF files (OCR takes a few minutes), and
-embeds about 8,000 passages. Plan on 15 to 30 minutes, depending on your GPU. The nightly run skips anything whose
+The full load makes about 170 requests, two seconds apart, reads about 60 PDF files (OCR takes a few minutes), and
+embeds about 10,000 passages. Plan on 15 to 30 minutes, depending on your GPU. The nightly run skips anything whose
 download has not changed.
 
 ## Connect an assistant
