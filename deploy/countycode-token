@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Access tokens for people outside your network (they come in through the outside entrance in nginx). Run as root.
+
+  countycode-token add NAME [--days 90]      make a token for NAME; it is shown once, only its hash is kept
+  countycode-token list
+  countycode-token extend NAME [--days 90]   push the expiry out: today (or the current expiry, if later) + days
+  countycode-token revoke NAME
+
+Tokens live in COUNTYCODE_TOKENS (default /etc/countycode/tokens.json), readable by the server's user only.
+The server rereads the file on every change, so nothing needs a restart.
+If COUNTYCODE_PUBLIC_URL is set (in /etc/countycode.env), `add` prints the full address to give out.
+"""
+import argparse
+import grp
+import hashlib
+import json
+import os
+import secrets
+import sys
+from datetime import date, timedelta
+
+
+def env():
+    out = {}
+    try:
+        for line in open("/etc/countycode.env"):
+            k, _, v = line.strip().partition("=")
+            if k and not k.startswith("#"):
+                out[k] = v.strip().strip('"')
+    except OSError:
+        pass
+    return {**out, **{k: v for k, v in os.environ.items() if k.startswith("COUNTYCODE_")}}
+
+
+E = env()
+PATH = E.get("COUNTYCODE_TOKENS") or "/etc/countycode/tokens.json"
+GROUP = "countycode_ro"
+
+
+def load():
+    try:
+        return json.load(open(PATH)).get("tokens", [])
+    except FileNotFoundError:
+        return []
+
+
+def save(tokens):
+    os.makedirs(os.path.dirname(PATH), exist_ok=True)
+    tmp = PATH + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump({"tokens": tokens}, f, indent=1)
+    gid = grp.getgrnam(GROUP).gr_gid
+    os.chown(tmp, 0, gid)
+    os.chmod(tmp, 0o640)
+    os.replace(tmp, PATH)
+    os.chown(os.path.dirname(PATH), 0, gid)
+    os.chmod(os.path.dirname(PATH), 0o750)
+
+
+def find(tokens, name):
+    for t in tokens:
+        if t["name"] == name:
+            return t
+    sys.exit(f"no token named {name!r}")
+
+
+def main():
+    if os.geteuid() != 0:
+        sys.exit("Run as root.")
+    ap = argparse.ArgumentParser(description="Access tokens for the outside entrance.")
+    ap.add_argument("cmd", choices=["add", "list", "extend", "revoke"])
+    ap.add_argument("name", nargs="?")
+    ap.add_argument("--days", type=int, default=90)
+    a = ap.parse_args()
+    tokens = load()
+    today = date.today()
+    if a.cmd == "list":
+        for t in tokens:
+            state = "EXPIRED" if t.get("expires") and date.fromisoformat(t["expires"]) < today else "ok"
+            print(f"{t['name']:20} expires {t.get('expires') or 'never':10}  {state:7}  made {t.get('created', '?')}")
+        return
+    if not a.name:
+        sys.exit("Give a name.")
+    if a.cmd == "add":
+        if any(t["name"] == a.name for t in tokens):
+            sys.exit(f"{a.name!r} already has a token: use extend, or revoke it first")
+        tok = secrets.token_urlsafe(24)
+        exp = (today + timedelta(days=a.days)).isoformat()
+        tokens.append({"name": a.name, "sha256": hashlib.sha256(tok.encode()).hexdigest(), "expires": exp,
+                       "created": today.isoformat()})
+        save(tokens)
+        url = (E.get("COUNTYCODE_PUBLIC_URL") or "").rstrip("/")
+        print(f"token for {a.name}, good through {exp}:\n  {tok}")
+        if url:
+            print(f"address to give out:\n  {url}/mcp/{tok}")
+    elif a.cmd == "extend":
+        t = find(tokens, a.name)
+        start = max(today, date.fromisoformat(t["expires"])) if t.get("expires") else today
+        t["expires"] = (start + timedelta(days=a.days)).isoformat()
+        save(tokens)
+        print(f"{a.name}: good through {t['expires']}")
+    elif a.cmd == "revoke":
+        find(tokens, a.name)
+        save([t for t in tokens if t["name"] != a.name])
+        print(f"{a.name}: revoked")
+
+
+if __name__ == "__main__":
+    main()

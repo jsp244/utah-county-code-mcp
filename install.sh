@@ -23,6 +23,8 @@ install -d -m 755 /opt/countycode/tests && install -m 644 "$SRC"/tests/*.py /opt
 /opt/countycode/venv/bin/pip install -q -r "$SRC/requirements.txt"
 [ -f /etc/countycode.env ] || install -m 644 "$SRC/countycode.env.example" /etc/countycode.env
 install -m 755 "$SRC/deploy/countycode" /usr/local/bin/countycode
+install -m 755 "$SRC/deploy/countycode-token" /usr/local/sbin/countycode-token
+install -d -m 750 -o root -g countycode_ro /etc/countycode
 
 # Database: local socket only, peer login. countycode owns the data; countycode_ro (the server) can only read.
 pg() { runuser -u postgres -- psql -qAt "$@"; }

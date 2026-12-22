@@ -1,9 +1,52 @@
-# Optional: put the server behind nginx (e.g. to add TLS). Keep COUNTYCODE_HOST=127.0.0.1 and list your name in
-# COUNTYCODE_ALLOWED_HOSTS. Do not expose this to the internet without authentication in front of it.
+# Optional nginx in front of the server (keep COUNTYCODE_HOST=127.0.0.1). Two entrances:
+#   :80  your own network, no login. List the name you use in COUNTYCODE_ALLOWED_HOSTS.
+#   :8080 the outside entrance, for a tunnel or reverse proxy (e.g. Cloudflare Tunnel). Every request needs a
+#         current token (countycode-token add NAME), given in the address  https://YOUR.NAME/mcp/TOKEN  (works in every
+#         MCP client, including chat apps that cannot send headers) or as  Authorization: Bearer TOKEN.
+#         Rate limited per token and in total. Firewall it so only your tunnel can reach port 8080.
+
+# Rate-limit key: the token, taken from the original address (before the rewrite below) or from the header.
+map $http_authorization $countycode_bearer { "~*^Bearer\s+(?<t>[A-Za-z0-9_-]+)$" $t; default ""; }
+map $request_uri $countycode_key { "~^/mcp/(?<k>[A-Za-z0-9_-]+)/?$" $k; default $countycode_bearer; }
+map $countycode_key $countycode_key_hint { "~^(?<h>.{6})" "$h..."; default "-"; }
+map $request_uri $countycode_all { default "all"; }
+limit_req_zone $countycode_key zone=countycode_token:1m rate=30r/m;     # each person: 30 requests a minute ...
+limit_req_zone $countycode_all zone=countycode_total:1m rate=120r/m;    # everyone together: 120 a minute
+limit_conn_zone $countycode_key zone=countycode_conn:1m;
+# Tokens never reach the log: only their first 6 characters.
+log_format countycode_outside '$time_local $http_cf_connecting_ip $remote_addr "$request_method" $status $body_bytes_sent key=$countycode_key_hint "$http_user_agent"';
+
 server {
     listen 80;
     server_name countycode.example;
 
-    location = /mcp    { proxy_pass http://127.0.0.1:8096; include /etc/nginx/proxy_params; proxy_buffering off; proxy_read_timeout 120s; }
+    location = /mcp    { proxy_pass http://127.0.0.1:8096; include /etc/nginx/proxy_params; proxy_set_header X-Countycode-Gate ""; proxy_buffering off; proxy_read_timeout 120s; }
     location = /health { proxy_pass http://127.0.0.1:8096; include /etc/nginx/proxy_params; }
+}
+
+server {
+    listen 8080;
+    server_name _;
+    access_log /var/log/nginx/countycode-outside.log countycode_outside;
+    client_max_body_size 64k;
+    limit_req_status 429;
+    limit_conn_status 429;
+
+    location ~ ^/mcp(/[A-Za-z0-9_-]+)?/?$ {
+        if ($countycode_key = "") { return 403; }
+        limit_req zone=countycode_token burst=30 nodelay;            # ... with short bursts allowed
+        limit_req zone=countycode_total burst=60 nodelay;
+        limit_conn countycode_conn 4;
+        rewrite ^ /mcp break;
+        proxy_set_header X-Countycode-Gate external;
+        proxy_set_header X-Countycode-Token $countycode_key;
+        proxy_set_header Authorization "";
+        proxy_set_header Origin "";
+        proxy_set_header Host 127.0.0.1:8096;
+        proxy_set_header X-Forwarded-For $http_cf_connecting_ip;
+        proxy_buffering off;
+        proxy_read_timeout 120s;
+        proxy_pass http://127.0.0.1:8096;
+    }
+    location / { return 404; }
 }

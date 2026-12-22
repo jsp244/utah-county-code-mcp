@@ -2,7 +2,13 @@
 
 Streamable HTTP at http://COUNTYCODE_HOST:COUNTYCODE_PORT/mcp (default 127.0.0.1:8096). GET /health for a status line.
 COUNTYCODE_ALLOWED_HOSTS: comma-separated Host names clients may use (DNS-rebinding protection).
+
+People outside your network come in through a separate nginx entrance (see deploy/nginx-countycode.conf.example), which
+marks their requests with X-Countycode-Gate: external and passes their token in X-Countycode-Token. Those requests need
+a current token from COUNTYCODE_TOKENS (managed with the countycode-token command); requests from your own network do not.
 """
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -24,6 +30,8 @@ DSN = os.environ.get("COUNTYCODE_DSN", "dbname=countycode")
 HOST = os.environ.get("COUNTYCODE_HOST", "127.0.0.1")
 PORT = int(os.environ.get("COUNTYCODE_PORT", "8096"))
 NAMES = [h.strip() for h in os.environ.get("COUNTYCODE_ALLOWED_HOSTS", "").split(",") if h.strip()]
+TOKENS = os.environ.get("COUNTYCODE_TOKENS", "/etc/countycode/tokens.json")
+RENEW = os.environ.get("COUNTYCODE_RENEW_MESSAGE", "Ask the person who gave you this address to renew it.")
 MAX_CHARS = 40000
 SOURCES = json.load(open(os.path.join(HERE, "sources.json"), encoding="utf-8"))
 CODES = {c["id"]: c for c in SOURCES["codes"]}
@@ -546,6 +554,80 @@ def county_recent_changes(
         return "\n".join(out)
 
 
+# ---------------------------------------------------------------- outside access
+
+_tokens = {"mtime": None, "list": []}
+
+
+def token_list():
+    try:
+        m = os.stat(TOKENS).st_mtime
+    except OSError:
+        _tokens.update(mtime=None, list=[])
+        return []
+    if m != _tokens["mtime"]:
+        with open(TOKENS) as f:
+            _tokens.update(mtime=m, list=json.load(f).get("tokens", []))
+    return _tokens["list"]
+
+
+def check_token(tok):
+    """(name, None) when the token is current; (None, message) otherwise. A token is good through its expiry day."""
+    h = hashlib.sha256(tok.encode()).hexdigest()
+    for t in token_list():
+        if hmac.compare_digest(t["sha256"], h):
+            exp = date.fromisoformat(t["expires"]) if t.get("expires") else None
+            if exp and exp < date.today():
+                return None, f"This access expired on {d(exp)}. {RENEW}"
+            return t["name"], None
+    return None, f"This access address is not valid. {RENEW}"
+
+
+async def refuse(scope, receive, send, err):
+    """Answer a refused request as an MCP error for that request, so the person's assistant shows the reason
+    (MCP clients hide the body of an HTTP error status). Non-POST requests get a plain 403."""
+    status, rid = 403, None
+    if scope.get("method") == "POST":
+        raw, more = b"", True
+        while more and len(raw) < 70000:
+            m = await receive()
+            raw += m.get("body", b"")
+            more = m.get("more_body", False)
+        try:
+            msg = json.loads(raw or b"null")
+            msg = msg[0] if isinstance(msg, list) and msg else msg
+            rid = msg.get("id") if isinstance(msg, dict) else None
+            status = 200 if rid is not None else 202
+        except ValueError:
+            pass
+    body = json.dumps({"jsonrpc": "2.0", "id": rid, "error": {"code": -32001, "message": err}}).encode() if status != 202 else b""
+    await send({"type": "http.response.start", "status": status,
+                "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
+    await send({"type": "http.response.body", "body": body})
+
+
+class Gate:
+    """Lets requests from the outside entrance through only with a current token."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            hdr = dict(scope.get("headers") or [])
+            if hdr.get(b"x-countycode-gate") == b"external":
+                try:
+                    name, err = check_token(hdr.get(b"x-countycode-token", b"").decode("latin-1"))
+                except (OSError, ValueError, KeyError) as e:
+                    name, err = None, f"Access check failed ({type(e).__name__}). {RENEW}"
+                if err:
+                    await refuse(scope, receive, send, err)
+                    print(f"outside request refused: {err}", flush=True)
+                    return
+                print(f"outside request: {name} {scope.get('method')} {scope.get('path')}", flush=True)
+        await self.app(scope, receive, send)
+
+
 @mcp.custom_route("/health", methods=["GET"])
 async def health(request):
     try:
@@ -562,5 +644,6 @@ async def health(request):
 
 
 if __name__ == "__main__":
+    import uvicorn
     pool.open()
-    mcp.run(transport="streamable-http")
+    uvicorn.run(Gate(mcp.streamable_http_app()), host=HOST, port=PORT, log_level="warning")
