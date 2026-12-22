@@ -3,7 +3,9 @@
   load.py init                 create the tables (safe to run again)
   load.py update               fetch every code, store the differences, embed new text
                                (--codes wasatch-code,cache-code limits it; --seed DIR reads saved files instead;
-                               --reparse reads unchanged codes again after a parser change, recording no changes)
+                               --reparse reads unchanged codes again after a parser change, recording no changes).
+                               Codes saved by hand (kind municode) are read from COUNTYCODE_MANUAL_DIR, never fetched,
+                               and skipped quietly when their files are not there.
   load.py embed                embed whatever has no embedding yet
   load.py reembed              start over with the model in COUNTYCODE_EMBED_MODEL (after changing models)
   load.py words                recount the words for keyword search
@@ -29,6 +31,7 @@ import common
 import docs
 import embedder
 import mco
+import municode
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DSN = os.environ.get("COUNTYCODE_DSN", "dbname=countycode")
@@ -110,6 +113,8 @@ def read_code(code, seed=None):
         return h.hexdigest(), (lambda: mco.records(code, top, contents)), None
     if code["kind"] in ("pdf", "docx"):
         return docs.read(get, code, seed)
+    if code["kind"] == "municode":
+        return municode.read(code)
     raise RuntimeError(f"unknown kind {code['kind']}")
 
 
@@ -180,6 +185,8 @@ def store(cur, code, recs, first, reparse=False):
 
 
 def code_url(code):
+    if code["kind"] == "municode":
+        return code["page"]
     if code["kind"] == "mco":
         return f"https://{code['site']}.municipalcodeonline.com/book?type={code['book']}"
     return code.get("page") or code["files"][0]["url"]
@@ -193,7 +200,11 @@ def update(conn, seed=None, only=None, reparse=False):
     changes, failed = [], []
     for code in codes:
         try:
-            sha, make, lm = read_code(code, seed)
+            try:
+                sha, make, lm = read_code(code, seed)
+            except municode.FilesMissing as e:
+                log(f"{code['id']}: skipped, {e}")
+                continue
             if sha == known.get(code["id"]) and not reparse:
                 cur.execute("UPDATE code SET checked_at=now() WHERE id=%s", (code["id"],))
                 conn.commit()

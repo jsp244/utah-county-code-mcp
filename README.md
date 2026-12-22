@@ -1,7 +1,7 @@
 # utah-county-code-mcp
 
-The county codes and ordinances of Utah counties, kept up to date every night from where each county publishes them,
-and served to AI assistants as an [MCP](https://modelcontextprotocol.io) server. Claude Code, Codex, opencode,
+The county codes and ordinances of Utah counties, kept up to date every night from where each county publishes them
+(one, Summit County's, is a copy saved by hand; see below), and served to AI assistants as an [MCP](https://modelcontextprotocol.io) server. Claude Code, Codex, opencode,
 LibreChat or any other MCP client can then look up, search and quote county law instead of answering from memory.
 
 A companion to [utah-code-mcp](https://github.com/jsp244/utah-code-mcp) (state law): a county section that cites the
@@ -21,10 +21,11 @@ Utah Code can be followed there.
 | Piute | Zoning Ordinance; Subdivision Ordinance; separate ordinances | PDF files on the county website |
 | Rich | Development Code; separate ordinances | PDF files on the county website |
 | Sanpete | Land Use Ordinance; Subdivision Ordinance; Administrative Code Enforcement | PDF files on the county website |
+| Summit | Summit County Code (with the Snyderville Basin and Eastern Summit County development codes) | Municode: a copy saved by hand, version of December 4, 2026, not updated nightly |
 | Tooele | Tooele County Code; Land Use Ordinance (one file per chapter) | PDF files on the county website |
 | Wayne | Zoning Ordinance; Subdivision Ordinance; Land Use Administrative Manual | PDF files on the county website |
 
-Not included: the other 19 counties. Most publish through Municode (Davis, Iron, Salt Lake, Summit, Uintah),
+Not included: the other 18 counties. Most publish through Municode (Davis, Iron, Salt Lake, Uintah),
 American Legal Publishing (Beaver, Daggett, Duchesne, Garfield, Kane, Millard, Morgan, San Juan, Sevier, Washington)
 or General Code (Grand), whose sites turn away automated readers; this project does not try to get around that.
 Box Elder's code host works only in a browser, and Carbon and Juab have no complete code online. The reason for each is in [app/sources.json](app/sources.json) and the `list_counties` tool.
@@ -35,6 +36,12 @@ history, with links to the ordinances. Codes that a county posts only as PDF fil
 is extracted by pdftotext, and the scanned files are read by OCR (tesseract), which can make mistakes; those
 sections say so. PDF codes have no subsection lookup, and some may be out of date (Wayne County's date from 2011):
 the county's own office has the current text.
+
+Summit County's code is read from files saved by hand from Municode (see [Codes saved by hand](#codes-saved-by-hand)):
+the version Municode had online on December 4, 2026 (Code Supplement 2 Update 1), with list numbering, tables and
+each section's history. It changes only when new files are saved, and every answer from it says so. Municode lists
+ordinances adopted since then but not yet in the code (among them Ord. 1019 to 1025 of 2026, amending Titles 10 and
+11); they are not in this copy.
 
 ## What you get
 
@@ -92,7 +99,7 @@ sudo countycode update                         # everything
 ```
 
 The full load makes about 170 requests, two seconds apart, reads about 60 PDF files (OCR takes a few minutes), and
-embeds about 10,000 passages. Plan on 15 to 30 minutes, depending on your GPU. The nightly run skips anything whose
+embeds about 10,000 passages (Summit County's copy, if its files are present, adds about 2,000 more and no requests). Plan on 15 to 30 minutes, depending on your GPU. The nightly run skips anything whose
 download has not changed.
 
 ## Connect an assistant
@@ -147,15 +154,33 @@ Add an entry to [app/sources.json](app/sources.json):
 After changing a pattern, `countycode update --reparse --codes ID` reads that code again even though the county's file
 has not changed, replacing the stored reading without recording it as a change to the law.
 
+## Codes saved by hand
+
+Municode does not allow automated reading, so a code published there can only be loaded from files saved in a
+browser. `kind: "municode"` entries in [app/sources.json](app/sources.json) name them, as paths inside
+`COUNTYCODE_MANUAL_DIR` (default `/var/lib/countycode/manual`, readable by the `countycode` user):
+
+- `export`: the spreadsheet made by the code's **Export** button on Municode (one row per heading: Url, NodeId, Title,
+  Subtitle, Content).
+- `fill` (optional): a JSON list of `{"nodeId": ..., "html": ...}` with the HTML of each section whose spreadsheet cell
+  reads only "Content is too large for cell." (the section's text as its page shows it).
+- `pdf` (optional): the code's publication PDF. Tables, which the spreadsheet flattens into one cell per line, are
+  put back into rows using its layout, but only where it holds exactly the spreadsheet's text.
+
+`as_of`, `version` and `lag` in the entry describe the copy, and the server repeats them in its answers. The nightly
+update reads these files and never contacts Municode; a code whose files are not there is skipped without an alert.
+To bring one up to date, save new files, change the file names and `as_of`, and run `countycode update --codes ID`:
+the differences are recorded like any other change. This repository contains no copy of any code.
+
 ## Search quality
 
-[tests/rank_eval.py](tests/rank_eval.py) asks 35 plain-English questions with known answers, each of one county.
+[tests/rank_eval.py](tests/rank_eval.py) asks 38 plain-English questions with known answers, each of one county.
 December 2026:
 
-| Right section ranked (of 35) | 1st | top 3 | top 5 | top 10 |
+| Right section ranked (of 38) | 1st | top 3 | top 5 | top 10 |
 |---|---|---|---|---|
-| EmbeddingGemma 2, tuned weights | 29 | 33 | 34 | 34 |
-| keywords only (no embedding service) | 16 | 25 | 32 | 35 |
+| EmbeddingGemma 2, tuned weights | 31 | 36 | 37 | 37 |
+| keywords only (no embedding service) | 18 | 28 | 35 | 38 |
 
 On the first 32 questions, `nomic-embed-text` put the right section first for 22 (EmbeddingGemma 2: 27).
 
@@ -185,6 +210,9 @@ added, removed and renamed sections are recorded (instructions at the top of the
   heading is lost and 30 of 30 random sections match the publisher's own section pages word for word.
 - **PDF codes:** pdftotext (and tesseract for scans), running headers, footers and contents pages removed, lines
   rejoined into paragraphs, and sections found by their headings with a pattern per document.
+- **Codes saved by hand (Municode):** the export's node ids give the tree of titles, chapters, articles and sections.
+  List labels (A., 1., a., (1)) stand on lines of their own, so their depth is worked out from the order they come in;
+  on the 15 sections also saved as HTML, where the depth is marked, all 1,229 labels land at the right depth.
 - **Storage:** PostgreSQL. One row per version of every heading; long sections are split at line breaks into
   passages of at most 330 words for embedding (pgvector, HNSW index) and full-text search.
 - **Search:** meaning (embeddings), all-words and any-word (weighted by how rare each word is) rankings merged by

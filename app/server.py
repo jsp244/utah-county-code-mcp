@@ -34,10 +34,22 @@ pool = ConnectionPool(DSN, min_size=1, max_size=8, open=False,
                       kwargs={"row_factory": dict_row, "options": "-c default_transaction_read_only=on -c statement_timeout=20000"})
 
 
+def us(iso):
+    y, m, dd = iso.split("-")
+    return f"{int(m)}/{int(dd)}/{y}"
+
+
+def static_note(c):
+    return (f"{c['county']} County's code here is a static copy of the version published {us(c['as_of'])}, saved by hand "
+            f"(its publisher blocks automatic copying), so it is not updated nightly. {c.get('lag', '')}").strip()
+
+
 def _instructions():
     have = ", ".join(COUNTIES)
+    static = "".join("\n" + static_note(c) for c in CODES.values() if c.get("manual"))
     return f"""Codes and ordinances of Utah counties, copied nightly from where each county publishes them.
-Included: {have} counties. Not included (their codes cannot be fetched automatically): {", ".join(sorted(MISSING))}.
+Included: {have} counties.{static}
+Not included (their codes cannot be fetched automatically): {", ".join(sorted(MISSING))}.
 Use these tools for any question about what a Utah county's ordinances say; do not answer from memory.
 - Say which county's code you quote, give the section number (Wasatch County Code 16.01.07(B)) and its link.
 - Read the whole section with get_county_section before stating what it requires; search results show only a passage.
@@ -103,8 +115,11 @@ def read_cite(text, county=None, code=None):
         county = county.title()
     rest = rest.replace("§", " ").replace("–", "-").replace("‑", "-")
     rest = re.sub(r"\b(code|ordinance|ordinances|land use|section|sec\.?|chapter|title|county|of|the)\b", " ", rest, flags=re.I)
-    m = NUM.search(rest)
     ids = codes_for(county, code, text)
+    a = re.search(r"(?:(\d+(?:-\d+[A-Z]?)?)\s*,?\s*)?\bappendix\s+([A-Z0-9]{1,3})\b", rest, re.I)
+    if a:  # "Title 11 Appendix A" -> cite "11 Appendix A"
+        return ids, f"{a.group(1) or ''} Appendix {a.group(2).upper()}".strip(), "", county
+    m = NUM.search(rest)
     if m:
         return ids, m.group(1), m.group(2) or "", county
     return ids, " ".join(rest.split()), "", county
@@ -122,9 +137,19 @@ def where(r):
 
 
 def fresh(cur, ids=None):
-    cur.execute("SELECT min(checked_at) c FROM code" + (" WHERE id = ANY(%s)" if ids else ""), (ids,) if ids else ())
-    c = cur.fetchone()["c"]
-    return f"Copied from the county's published code, last checked {d(c)}; newly adopted ordinances may not be in it yet." if c else "The database is empty."
+    """How current the copy is. ids: the codes an answer comes from (codes saved by hand are named only then)."""
+    ids = list(ids) if ids else [k for k, v in CODES.items() if not v.get("manual")]
+    auto = [i for i in ids if not CODES.get(i, {}).get("manual")]
+    out = []
+    if auto:
+        cur.execute("SELECT min(checked_at) c FROM code WHERE id = ANY(%s)", (auto,))
+        c = cur.fetchone()["c"]
+        if c:
+            out.append(f"Copied from the county's published code, last checked {d(c)}; newly adopted ordinances may not be in it yet.")
+    for i in ids:
+        if CODES.get(i, {}).get("manual"):
+            out.append(static_note(CODES[i]))
+    return " ".join(out) or "The database is empty."
 
 
 def missing_note(county):
@@ -209,6 +234,12 @@ def list_counties() -> str:
         out = ["Included:"]
         for cid, c in sorted(CODES.items(), key=lambda x: (x[1]["county"], x[1]["name"])):
             r = rows.get(cid)
+            if c.get("manual"):
+                out.append(f"- {c['county']} County: {c['name']}" + (
+                    f", {r['sections']} sections: a static copy of the version published {us(c['as_of'])}"
+                    + (f" ({c['version']})" if c.get("version") else "") + f", saved by hand, not updated nightly. {c.get('lag', '')} {r['url']}"
+                    if r else " (a copy saved by hand; not loaded on this server)"))
+                continue
             out.append(f"- {c['county']} County: {c['name']}" + (f", {r['sections']} sections, checked {d(r['checked_at'])}. {r['url']}" if r else " (not loaded yet)"))
         out.append("\nNot included (read these on the county's own website):")
         out += [f"- {k} County: {v}" for k, v in sorted(MISSING.items())]
@@ -243,7 +274,7 @@ def search_county_code(
             cur.execute(f"SELECT s.* {base} ORDER BY s.county, s.code, s.sort_pos LIMIT %s OFFSET %s", [pat] + args + [limit, offset])
             rows = cur.fetchall()
             out = [f'"{q}" appears in {n["n"]} current sections' + (f" of {n['k']} codes" if n["k"] > 1 else "") +
-                   (f"; showing {offset + 1} to {offset + len(rows)}" if rows else "") + ". " + fresh(cur)]
+                   (f"; showing {offset + 1} to {offset + len(rows)}" if rows else "") + ". " + fresh(cur, {r["code"] for r in rows})]
             for r in rows:
                 hits = [t.strip() for t in r["body"].split("\n") if q.lower() in t.lower()]
                 shown = []
@@ -293,7 +324,7 @@ def search_county_code(
         order = sorted(score, key=lambda i: -score[i])[offset:offset + limit]
         cur.execute("SELECT * FROM section WHERE id = ANY(%s)", (order,))
         rows = {r["id"]: r for r in cur.fetchall()}
-        out = notes + [f"{len(order)} sections, best match first. These are passages, not whole sections. " + fresh(cur)]
+        out = notes + [f"{len(order)} sections, best match first. These are passages, not whole sections. " + fresh(cur, {r["code"] for r in rows.values()})]
         for i in order:
             r = rows[i]
             b = best.get(i)
@@ -342,6 +373,11 @@ def get_county_section(
         if not rows:
             cur.execute("SELECT * FROM section WHERE is_current AND code = ANY(%s) AND (lower(catchline)=lower(%s) OR lower(heading)=lower(%s)) ORDER BY code, sort_pos", (ids, num, num))
             rows = cur.fetchall()
+        if not rows and num.lower().startswith("appendix"):
+            cur.execute("SELECT * FROM section WHERE is_current AND code = ANY(%s) AND lower(cite) LIKE %s ORDER BY code, sort_pos", (ids, "% " + num.lower()))
+            rows = cur.fetchall()
+            if len(rows) > 1:
+                return f"There is more than one {num}; say which:\n" + "\n".join(f"- {name_of(r)} {r['catchline']} ({where(r)})" for r in rows)
         if len({r["code"] for r in rows}) > 1:
             return (f"{num} is in {len({r['code'] for r in rows})} codes; say which county:\n" +
                     "\n".join(f"- {name_of(r)} {r['catchline']}" for r in rows))
@@ -430,7 +466,7 @@ def county_cited_by(
                            GROUP BY 1,2,3,4 ORDER BY 1,5""", (ids, num, num + ".%", num + "-%", num))
             what = f"{', '.join(CODES[i]['name'] for i in ids)} {num}"
         rows = cur.fetchall()
-        out = [f"{len(rows)} current county sections cite {what} or a section inside it. " + fresh(cur)]
+        out = [f"{len(rows)} current county sections cite {what} or a section inside it. " + fresh(cur, {r["code"] for r in rows})]
         for r in rows[offset:offset + limit]:
             refs = [x[4:] if x.startswith(" -> ") else x for x in r["refs"]]
             out.append(f"{CODES[r['code']]['name'] if r['code'] in CODES else r['county']} {r['cite']} {r['catchline'][:140]}\n    at " +

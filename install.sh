@@ -14,6 +14,7 @@ apt-get install -y -qq "postgresql-$PG-pgvector" >/dev/null
 id countycode >/dev/null 2>&1 || useradd --system --home /var/lib/countycode --shell /usr/sbin/nologin countycode
 id countycode_ro >/dev/null 2>&1 || useradd --system --home /nonexistent --shell /usr/sbin/nologin countycode_ro
 install -d -o countycode -g countycode -m 750 /var/lib/countycode
+install -d -o countycode -g countycode -m 750 /var/lib/countycode/manual  # codes saved by hand (see README)
 install -d -m 755 /opt/countycode
 install -m 644 "$SRC"/app/*.py "$SRC"/app/schema.sql "$SRC"/app/sources.json /opt/countycode/
 install -d -m 755 /opt/countycode/tests && install -m 644 "$SRC"/tests/*.py /opt/countycode/tests/

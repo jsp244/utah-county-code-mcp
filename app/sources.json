@@ -1,5 +1,5 @@
 {
-  "note": "Where each Utah county publishes its code. kind mco = CivicPlus Municipal Code Online (read through its JSON endpoints); pdf/docx = files on the county's own website. Checked December 2026.",
+  "note": "Where each Utah county publishes its code. kind mco = CivicPlus Municipal Code Online (read through its JSON endpoints); pdf/docx = files on the county's own website; municode = a copy saved by hand from Municode Library (it blocks automated access), loaded from COUNTYCODE_MANUAL_DIR and never fetched. Checked December 2026.",
   "codes": [
     {
       "id": "wasatch-code",
@@ -235,6 +235,22 @@
       },
       "chapter": "^\\s*CHAPTER\\s+(?P<num>\\d+[A-Z]?)\\s*$",
       "heading": "^\\s*(?P<num>\\d{1,3}[A-Z]?(?:\\s?-\\s?\\d{1,4}[A-Za-z]?){1,2}(?:\\.\\d+)?)\\.?\\s*(?P<title>[A-Z][^\\n]{0,160})?$"
+    },
+    {
+      "id": "summit-code",
+      "county": "Summit",
+      "name": "Summit County Code",
+      "kind": "municode",
+      "manual": true,
+      "as_of": "2026-12-04",
+      "version": "Code Supplement 2 Update 1",
+      "page": "https://library.municode.com/ut/summit_county/codes/code",
+      "lag": "Municode lists ordinances adopted but not yet in the code, among them Ord. 1019 to 1025 of 2026, which amend Titles 10 and 11; this copy does not have them.",
+      "files": {
+        "export": "summit/SummitCountyUTCodeEXPORT20261204.xlsx",
+        "fill": "summit/summit_big_sections.json",
+        "pdf": "summit/Summit County UT Code 2026-12-04.pdf"
+      }
     }
   ],
   "not_included": {
@@ -254,7 +270,6 @@
     "Salt Lake": "Municode (library.municode.com), which blocks automated access",
     "San Juan": "American Legal Publishing (codelibrary.amlegal.com), which blocks automated access",
     "Sevier": "American Legal Publishing (codelibrary.amlegal.com), which blocks automated access",
-    "Summit": "Municode (library.municode.com), which blocks automated access",
     "Uintah": "Municode (library.municode.com), which blocks automated access",
     "Washington": "American Legal Publishing (codelibrary.amlegal.com), which blocks automated access"
   }
