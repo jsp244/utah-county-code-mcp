@@ -2,7 +2,8 @@
 
 A code in sources.json with kind "pdf" lists its files, or a page whose links to them match a pattern:
   "files": [{"url": ..., "title": ...}]           fixed files
-  "index": {"url": page, "match": regex, "exclude": regex}   every link on the page that matches
+  "index": {"url": page, "match": regex, "exclude": regex, "strip": regex}   every link on the page that matches, without what
+                                                  "strip" finds in it (a version stamp such as ?t=202404081048090)
   "split": "sections" (default) | "whole"           cut at section headings, or one record per file
   "heading": regex with groups num and (optional) title: a section heading line
   "chapter": regex with groups num and title: a chapter heading line (gives the table of contents)
@@ -43,6 +44,7 @@ def links(get, index):
             continue
         if index.get("exclude") and re.search(index["exclude"], url, re.I):
             continue
+        url = re.sub(index["strip"], "", url) if index.get("strip") else url
         title = squeeze(html.unescape(re.sub(r"<[^>]+>", " ", m.group(2))))
         if url not in [u for u, _ in out]:
             out.append((url, title))

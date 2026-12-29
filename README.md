@@ -98,7 +98,7 @@ sudo countycode update --codes wasatch-code   # optional: one county first, abou
 sudo countycode update                         # everything
 ```
 
-The full load makes about 170 requests, two seconds apart, reads about 60 PDF files (OCR takes a few minutes), and
+The full load makes about 170 requests, two seconds apart on each site (more where the site asks for it), reads about 60 PDF files (OCR takes a few minutes), and
 embeds about 10,000 passages (Summit County's copy, if its files are present, adds about 2,000 more and no requests). Plan on 15 to 30 minutes, depending on your GPU. The nightly run skips anything whose
 download has not changed.
 
@@ -162,12 +162,20 @@ title per request, the PDF files and the pages that list them), skips anything u
 topic) to get a message when sections change or a source fails, for example when a county renames a PDF file.
 Log: `journalctl -u countycode-update`.
 
+Before it asks a site for anything, the update reads the site's `robots.txt` ([RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.html)). It never asks for
+an address that is closed to programs, and it waits as long between two requests as the site wants, at least two seconds. When a county's address leads
+on to another site, the rules there count as well. A site that answers "not there" or "refused" (any 4xx but 429) has no rules. If the file cannot be
+read, the rules of the night before count; without them the site is left alone that night, and the code is reported as failed.
+
+When a county puts a file under a new address, the sections get that address. That is not recorded as a change of the law. An old text keeps the
+address where it stood.
+
 ## Adding a county
 
 Add an entry to [app/sources.json](app/sources.json):
 - `kind: "mco"` with `site` (the `<site>.municipalcodeonline.com` name) and `book` (usually `ordinances`), or
-- `kind: "pdf"` with fixed `files`, or an `index` page and a `match` pattern for its links; `heading` and `chapter`
-  patterns if the default does not find the section headings (`python3 app/docs.py ID file.pdf` shows what it finds),
+- `kind: "pdf"` with fixed `files`, or an `index` page and a `match` pattern for its links (`strip` takes a version stamp such as
+  `?t=202404081048090` off them); `heading` and `chapter` patterns if the default does not find the section headings (`python3 app/docs.py ID file.pdf` shows what it finds),
   and `split: "whole"` for short single ordinances.
 
 After changing a pattern, `countycode update --reparse --codes ID` reads that code again even though the county's file
@@ -219,6 +227,8 @@ runuser -u countycode_ro -- /opt/countycode/venv/bin/python /opt/countycode/test
 
 [tests/change_test.py](tests/change_test.py) loads a code into a scratch database, edits it, and checks that changed,
 added, removed and renamed sections are recorded (instructions at the top of the file).
+[tests/update_test.py](tests/update_test.py) lets a pretend web answer and checks that `robots.txt` is obeyed and that a file that
+moves is no change of the law; [tests/robots_test.py](tests/robots_test.py) checks how a `robots.txt` is understood.
 
 ## How it works
 

@@ -137,7 +137,7 @@
       "page": "https://www.sanpetecountyutah.gov/174/Planning-Zoning",
       "files": [
         {
-          "url": "https://ut-sanpetecounty.civicplus.com/DocumentCenter/View/362/Land-Use-Ordinance-PDF",
+          "url": "https://www.sanpetecountyutah.gov/DocumentCenter/View/362/Land-Use-Ordinance-PDF",
           "title": "Land Use Ordinance"
         }
       ]
@@ -150,7 +150,7 @@
       "page": "https://www.sanpetecountyutah.gov/174/Planning-Zoning",
       "files": [
         {
-          "url": "https://ut-sanpetecounty.civicplus.com/DocumentCenter/View/363",
+          "url": "https://www.sanpetecountyutah.gov/DocumentCenter/View/363/Subdivision-Ordinance-PDF",
           "title": "Subdivision Ordinance"
         }
       ]
@@ -163,7 +163,7 @@
       "page": "https://www.sanpetecountyutah.gov/174/Planning-Zoning",
       "files": [
         {
-          "url": "https://ut-sanpetecounty.civicplus.com/DocumentCenter/View/357/Administrative-Code-Enforcement-PDF",
+          "url": "https://www.sanpetecountyutah.gov/DocumentCenter/View/357/Administrative-Code-Enforcement-PDF",
           "title": "Administrative Code Enforcement"
         }
       ]
@@ -217,7 +217,8 @@
       "page": "https://tooeleco.gov/departments/development/land_use_ordinance.php",
       "index": {
         "url": "https://tooeleco.gov/departments/development/land_use_ordinance.php",
-        "match": "/County Code - [^/]*\\.pdf"
+        "match": "/County Code - [^/]*\\.pdf",
+        "strip": "\\?t=\\d+$"
       },
       "chapter": "^\\s*Chapter\\s+(?P<num>\\d+[A-Z]?)\\s*:\\s*(?P<title>.+)$",
       "heading": "^\\s*(?P<num>\\d{1,3}[A-Z]?-\\d{1,3}[A-Z]?-\\d{1,4}[A-Za-z]?(?:\\.\\d+)?)\\.\\s*(?P<title>[A-Z][^\\n]{0,160})?$"
@@ -231,7 +232,8 @@
       "index": {
         "url": "https://tooeleco.gov/departments/development/land_use_ordinance.php",
         "match": "/Land Use Ordinance/[^/]+\\.pdf",
-        "exclude": "/table\\.pdf|repealed"
+        "exclude": "/table\\.pdf|repealed",
+        "strip": "\\?t=\\d+$"
       },
       "chapter": "^\\s*CHAPTER\\s+(?P<num>\\d+[A-Z]?)\\s*$",
       "heading": "^\\s*(?P<num>\\d{1,3}[A-Z]?(?:\\s?-\\s?\\d{1,4}[A-Za-z]?){1,2}(?:\\.\\d+)?)\\.?\\s*(?P<title>[A-Z][^\\n]{0,160})?$"

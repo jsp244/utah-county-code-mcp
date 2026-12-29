@@ -17,12 +17,14 @@ import argparse
 import collections
 import glob
 import hashlib
+import http.client
 import json
 import os
 import sys
 import time
 import urllib.error
 import urllib.request
+from datetime import datetime
 
 import psycopg
 from psycopg.types.json import Jsonb
@@ -32,15 +34,17 @@ import docs
 import embedder
 import mco
 import municode
+from robots import Rules
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DSN = os.environ.get("COUNTYCODE_DSN", "dbname=countycode")
-PAUSE = 2.0  # seconds between requests
+PAUSE = collections.defaultdict(lambda: 2.0)  # seconds between two requests to one host; a longer wait in its robots.txt wins
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36"}
 NOTIFY_URL = os.environ.get("COUNTYCODE_NOTIFY_URL", "").strip()
 NOTIFY_DIR = os.environ.get("COUNTYCODE_NOTIFY_DIR", "").strip()
 NOTIFY_TOPIC = os.environ.get("COUNTYCODE_NOTIFY_TOPIC", "countycode")
-_last = [0.0]
+_last, _robots = collections.defaultdict(float), {}  # when a host was asked last; its rules in this run, None if they cannot be read
+_known = {}  # [time, text] of the last robots.txt of each host (kept in table meta)
 
 
 def log(*a):
@@ -51,26 +55,71 @@ def sources():
     return json.load(open(os.path.join(HERE, "sources.json"), encoding="utf-8"))
 
 
-def get(url, headers=None, tries=4):
-    """(status, body, headers); 304 and 404 are returned, other failures are retried."""
-    err = None
-    for i in range(tries):
-        wait = PAUSE - (time.time() - _last[0])
-        if wait > 0:
-            time.sleep(wait)
-        _last[0] = time.time()
+def robots(host):
+    """The rules in a host's robots.txt, read once per run. An answer 4xx means that there are none (RFC 9309, 2.3.1.3). When the file cannot be
+    read (no answer, 429, 5xx), the answer of the night before counts; without one, nothing on that host is open in this run."""
+    if host not in _robots:
+        at, text = _known.get(host, (0, None))
+        if time.time() - at > 36 * 3600:
+            text = None
         try:
-            req = urllib.request.Request(url.replace(" ", "%20"), headers={**UA, **(headers or {})})
-            with urllib.request.urlopen(req, timeout=180) as r:
+            st, body, _ = get(f"https://{host}/robots.txt", tries=4 if text is None else 1)
+            text = body.decode("utf-8", "replace") if st == 200 else ""
+            _known[host] = [time.time(), text]
+        except RuntimeError as e:
+            log(f"  {e}:", "the host is closed for this run" if text is None else f"its rules of {datetime.fromtimestamp(at):%m/%d %H:%M} still count")
+        _robots[host] = None if text is None else Rules(text)
+        PAUSE[host] = max(PAUSE[host], _robots[host].pause if _robots[host] else 0)
+    if not _robots[host]:
+        raise RuntimeError(f"{host} is closed for this run, its robots.txt cannot be read")
+    return _robots[host]
+
+
+def is_open(url):
+    """False for an address that the site closes to programs."""
+    return url.endswith("/robots.txt") or robots(url.split("/")[2]).allows(url)
+
+
+def wait(host):
+    """Until this host may be asked again."""
+    time.sleep(max(0, PAUSE[host] - (time.time() - _last[host])))
+    _last[host] = time.time()
+
+
+class Redirects(urllib.request.HTTPRedirectHandler):
+    """A site can send us on, even to another host (Tooele County's files lie with its web company). The rules there count as well."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not is_open(newurl):
+            raise RuntimeError(f"robots.txt closes to programs where {req.full_url} leads: {newurl}")
+        wait(newurl.split("/")[2])
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+FOLLOW = urllib.request.build_opener(Redirects)
+
+
+def get(url, headers=None, tries=4):
+    """(status, body, headers); 304, 404 and 410 are returned, other failures are retried. Never asks for an address that is closed to programs."""
+    url = url.replace(" ", "%20")
+    if not is_open(url):
+        raise RuntimeError(f"robots.txt closes this address to programs: {url}")
+    rules = url.endswith("/robots.txt")
+    for i in range(tries):
+        wait(url.split("/")[2])
+        try:
+            req = urllib.request.Request(url, headers={**UA, **(headers or {})})
+            with (urllib.request.urlopen if rules else FOLLOW.open)(req, timeout=180) as r:
                 return r.status, r.read(), r.headers
         except urllib.error.HTTPError as e:
-            if e.code in (304, 404, 410):
+            if e.code in (304, 404, 410) or rules and 400 <= e.code < 500 and e.code != 429:
                 return e.code, b"", e.headers
             err = e
-        except OSError as e:
+        except (OSError, http.client.HTTPException) as e:
             err = e
-        log("  retry", i + 1, url, err)
-        time.sleep(20 * (i + 1))
+        if i + 1 < tries:
+            log("  retry", i + 1, url, err)
+            time.sleep(20 * (i + 1))
     raise RuntimeError(f"cannot read {url}: {err}")
 
 
@@ -126,12 +175,12 @@ COLS = ("code county cite node_id kind depth parent path path_text catchline hea
 
 def store(cur, code, recs, first, reparse=False):
     """Write the differences between the database and a freshly read code. Returns the change list."""
-    cur.execute("SELECT id, cite, hash, catchline, body, sort_pos, path_text, heading FROM section WHERE code=%s AND is_current", (code["id"],))
+    cur.execute("SELECT id, cite, hash, catchline, body, sort_pos, heading, url, node_id, page FROM section WHERE code=%s AND is_current", (code["id"],))
     old, by_cite = collections.defaultdict(list), collections.defaultdict(list)
     for r in cur.fetchall():
         old[(r[1], r[2])].append(r)
         by_cite[r[1]].append(r)
-    new_ids, touched, now_cites = {}, set(), collections.defaultdict(list)
+    new_ids, touched, now_cites, moved = {}, set(), collections.defaultdict(list), 0
     for s in recs:
         s["county"] = code["county"]
         s["code"] = code["id"]
@@ -140,10 +189,10 @@ def store(cur, code, recs, first, reparse=False):
         now_cites[s["cite"]].append(s)
         k = (s["cite"], s["hash"])
         if old.get(k):
-            r = old[k].pop()
-            if (r[5], r[7]) != (s["sort_pos"], s["heading"]):
-                cur.execute("UPDATE section SET sort_pos=%s, heading=%s, url=%s, node_id=%s, page=%s WHERE id=%s",
-                            (s["sort_pos"], s["heading"], s["url"], s["node_id"], s["page"], r[0]))
+            r, now = old[k].pop(), (s["sort_pos"], s["heading"], s["url"], s["node_id"], s["page"])
+            if r[5:] != now:  # the same text in another place, or under another address: no change of the law
+                cur.execute("UPDATE section SET sort_pos=%s, heading=%s, url=%s, node_id=%s, page=%s WHERE id=%s", (*now, r[0]))
+                moved += r[7] != s["url"]
             continue
         touched.add(s["cite"])
         vals = [Jsonb(s[c]) if c in ("path", "ord_links") else s[c] for c in COLS]
@@ -156,6 +205,8 @@ def store(cur, code, recs, first, reparse=False):
         if s.get("xrefs"):
             cur.executemany("INSERT INTO xref (section_id, from_label, to_cite, kind) VALUES (%s,%s,%s,%s)",
                             [(sid, a, b, c) for a, b, c in dict.fromkeys(s["xrefs"])])
+    if moved:
+        log(f"{code['id']}: {moved} sections have a new address")
     gone = [r for rows in old.values() for r in rows]
     for r in gone:
         touched.add(r[1])
@@ -195,6 +246,7 @@ def code_url(code):
 def update(conn, seed=None, only=None, reparse=False):
     cur = conn.cursor()
     codes = [c for c in sources()["codes"] if not only or c["id"] in only]
+    _known.update(json.loads(get_meta(conn, "robots") or "{}") | _known)
     cur.execute("SELECT id, sha256 FROM code")
     known = dict(cur.fetchall())
     changes, failed = [], []
@@ -235,6 +287,8 @@ def update(conn, seed=None, only=None, reparse=False):
         conn.commit()
         changes += got
         log(f"{cid}: no longer listed, {len(got)} sections removed")
+    set_meta(conn, "robots", json.dumps(_known))
+    conn.commit()
     return changes, failed
 
 
@@ -354,7 +408,7 @@ def main():
                   "SELECT 'citations ' || kind, count(*), count(DISTINCT to_cite) FROM xref GROUP BY kind",
                   "SELECT 'changes', count(*), max(seen_at)::date FROM change",
                   "SELECT id, checked_at::timestamp(0)::text, coalesce(note, '') FROM code ORDER BY 1",
-                  "SELECT key, value, '' FROM meta ORDER BY 1"):
+                  "SELECT key, left(value, 90), '' FROM meta ORDER BY 1"):
             for r in conn.execute(q).fetchall():
                 log(*r)
 
