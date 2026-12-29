@@ -214,6 +214,11 @@ On the first 32 questions, `nomic-embed-text` put the right section first for 22
 Weights are at the top of [app/server.py](app/server.py) (`RRF, W_MEANING, W_ALL, W_ANY`, and the keyword-only pair
 used when the embedding service does not answer); `--grid` tries others and `--keywords` scores keyword search alone.
 
+## Where the data comes from
+
+[SOURCES.md](SOURCES.md) lists every source with its address, what it fills, how often it is read, and how a single
+record leads back to it. The same list as a spreadsheet: [data/sources.csv](data/sources.csv).
+
 ## Tests
 
 The installer copies the tests to `/opt/countycode/tests`. As root:
